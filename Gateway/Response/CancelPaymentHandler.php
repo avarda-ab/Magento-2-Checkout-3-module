@@ -37,8 +37,13 @@ class CancelPaymentHandler implements HandlerInterface
         $payment->setAmountCanceled($order->getTotalDue());
         $payment->setTransactionId($transactionId);
         $payment->setIsTransactionClosed(1);
-        $payment->setParentTransactionId($authTransaction->getTxnId());
+        // An order cancelled before it was finalized has no authorization transaction.
+        if ($authTransaction) {
+            $payment->setParentTransactionId($authTransaction->getTxnId());
+        }
         $payment->addTransaction(Transaction::TYPE_VOID);
-        $authTransaction->closeAuthorization();
+        if ($authTransaction) {
+            $authTransaction->closeAuthorization();
+        }
     }
 }
