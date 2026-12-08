@@ -52,10 +52,10 @@ class ConfigSaveObserver implements ObserverInterface
         }
         // If api keys or api url is changed, remove current api token data
         if ($hasChanged) {
-            foreach ($this->storeManager->getStores() as $store) {
+            foreach ($this->storeManager->getStores(true) as $store) {
                 $this->flagManager->deleteFlag('avarda_checkout3_api_token' . $store->getId());
                 $this->flagManager->deleteFlag('avarda_checkout3_token_valid_' . $store->getId());
-                $this->flagManager->deleteFlag('avarda_checkout3_api_token_alt' . $store->getId());
+                $this->flagManager->deleteFlag('avarda_checkout3_api_tokenalt' . $store->getId());
                 $this->flagManager->deleteFlag('avarda_checkout3_token_valid_alt_' . $store->getId());
             }
         }
