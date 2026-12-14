@@ -52,6 +52,8 @@ jobs:
           MAGENTO_VERSION: '2.4.8-p5'
           MODULE_NAME: Avarda_Checkout3
           COMPOSER_NAME: avarda/checkout3
+          # Magento 2.4.8 requires web-token/jwt-framework ^3.4, which Composer blocks for security advisories
+          COMPOSER_NO_BLOCKING: '1'
 
   unit-php84:
     name: Unit tests (PHP 8.4, Magento 2.4.9)

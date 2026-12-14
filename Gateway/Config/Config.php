@@ -94,6 +94,15 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     }
 
     /**
+     * @inheritDoc
+     */
+    public function getValue($field, $storeId = null)
+    {
+        // In admin the current store is the default scope, so the order's store must be used explicitly.
+        return parent::getValue($field, $storeId ?? $this->storeId);
+    }
+
+    /**
      * Get config value in storeCode scope
      *
      * @param $path

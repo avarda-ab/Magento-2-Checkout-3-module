@@ -10,7 +10,7 @@ use Avarda\Checkout3\Helper\AvardaCheckBoxTypeValues;
 use Avarda\Checkout3\Helper\PaymentData;
 use Avarda\Checkout3\Helper\PaymentMethod;
 use Avarda\Checkout3\Helper\PurchaseState;
-use Magento\Newsletter\Model\SubscriberFactory;
+use Magento\Newsletter\Model\SubscriptionManagerInterface;
 use Magento\Payment\Gateway\Helper\SubjectReader;
 use Magento\Payment\Gateway\Response\HandlerInterface;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -21,18 +21,18 @@ class UpdateOrderStatusHandler implements HandlerInterface
 {
     protected OrderRepositoryInterface $orderRepository;
     protected PaymentMethod $methodHelper;
-    protected SubscriberFactory $subscriberFactory;
+    protected SubscriptionManagerInterface $subscriptionManager;
     protected PurchaseState $purchaseStateHelper;
 
     public function __construct(
         OrderRepositoryInterface $orderRepository,
         PaymentMethod $paymentMethod,
-        SubscriberFactory $subscriberFactory,
+        SubscriptionManagerInterface $subscriptionManager,
         PurchaseState $purchaseStateHelper,
     ) {
         $this->orderRepository = $orderRepository;
         $this->methodHelper = $paymentMethod;
-        $this->subscriberFactory = $subscriberFactory;
+        $this->subscriptionManager = $subscriptionManager;
         $this->purchaseStateHelper = $purchaseStateHelper;
     }
 
@@ -128,8 +128,7 @@ class UpdateOrderStatusHandler implements HandlerInterface
         }
 
         if ($response[$mode]['step']['emailNewsletterSubscription'] == AvardaCheckBoxTypeValues::VALUE_CHECKED) {
-            // @todo when magento 2.3. support ends change to use SubscriptionManager::subscribe
-            $this->subscriberFactory->create()->subscribe($email);
+            $this->subscriptionManager->subscribe($email, (int)$order->getStoreId());
         }
 
         // Set payment state

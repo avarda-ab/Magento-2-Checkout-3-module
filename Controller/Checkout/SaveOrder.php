@@ -20,6 +20,7 @@ use Magento\Framework\App\Action\Context;
 use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Exception\PaymentException;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\OrderFactory;
@@ -27,6 +28,8 @@ use Psr\Log\LoggerInterface;
 
 class SaveOrder extends AbstractCheckout
 {
+    const LOCK_WAIT_SECONDS = 10;
+
     protected QuotePaymentManagementInterface $quotePaymentManagement;
     protected AvardaOrderRepositoryInterface $avardaOrderRepository;
     protected CartRepositoryInterface $cartRepository;
@@ -35,6 +38,7 @@ class SaveOrder extends AbstractCheckout
     protected OrderFactory $orderFactory;
     protected OrderRepositoryInterface $orderRepository;
     protected OrphanPurchaseResolverInterface $orphanPurchaseResolver;
+    protected LockManagerInterface $lockManager;
 
     public function __construct(
         Context $context,
@@ -48,6 +52,7 @@ class SaveOrder extends AbstractCheckout
         OrderFactory $orderFactory,
         OrderRepositoryInterface $orderRepository,
         OrphanPurchaseResolverInterface $orphanPurchaseResolver,
+        LockManagerInterface $lockManager,
     ) {
         parent::__construct($context, $logger, $config);
         $this->quotePaymentManagement = $quotePaymentManagement;
@@ -58,6 +63,7 @@ class SaveOrder extends AbstractCheckout
         $this->orderFactory = $orderFactory;
         $this->orderRepository = $orderRepository;
         $this->orphanPurchaseResolver = $orphanPurchaseResolver;
+        $this->lockManager = $lockManager;
     }
 
     /**
@@ -69,10 +75,19 @@ class SaveOrder extends AbstractCheckout
     public function execute()
     {
         $order = null;
+        $locked = false;
         try {
             if (($purchaseId = $this->getPurchaseId()) === null) {
                 throw new Exception(
                     __('Missing purchase ID "%purchase_id"', ['purchase_id' => $purchaseId])
+                );
+            }
+
+            // The callback completes the same order at the same moment, so the order is loaded only under the lock
+            $locked = $this->lockManager->lock($purchaseId, self::LOCK_WAIT_SECONDS);
+            if (!$locked) {
+                throw new PurchaseLockedException(
+                    __('Avarda purchase "%purchase_id" is being processed elsewhere', ['purchase_id' => $purchaseId])
                 );
             }
 
@@ -115,6 +130,10 @@ class SaveOrder extends AbstractCheckout
             // log stacktrace to get why saving fails
             $this->logger->critical($e, $e->getTrace());
             $message = __('Failed to save Avarda order. Please try again later.');
+        } finally {
+            if ($locked) {
+                $this->lockManager->unlock($purchaseId);
+            }
         }
 
         if ($order) {
