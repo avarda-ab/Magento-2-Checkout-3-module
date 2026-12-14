@@ -6,6 +6,7 @@ define([
     'jquery',
     'ko',
     'Magento_Checkout/js/model/quote',
+    'Magento_Customer/js/model/customer',
     'Magento_Checkout/js/action/set-shipping-information',
     'Magento_Checkout/js/model/checkout-data-resolver',
     'Magento_Checkout/js/checkout-data',
@@ -14,6 +15,7 @@ define([
     $,
     ko,
     quote,
+    customer,
     setShippingInformationAction,
     checkoutDataResolver,
     checkoutData,
@@ -74,6 +76,19 @@ define([
                             );
                         }
                     });
+
+                    const email = quote.guestEmail
+                        || checkoutData.getValidatedEmailValue()
+                        || quote.shippingAddress().email;
+
+                    if (!customer.isLoggedIn() && email) {
+                        quote.guestEmail = email;
+                        quote.shippingAddress().email = email;
+                        if (quote.billingAddress()) {
+                            quote.billingAddress().email = email;
+                        }
+                    }
+
                     setShippingInformationAction().done(function () {
                         window.location.href = '/avarda3/checkout?fromCheckout=1';
                     });
