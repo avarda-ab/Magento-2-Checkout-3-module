@@ -86,6 +86,7 @@ abstract class PlaceOrderPluginAbstract
     /**
      * A placement that failed after saving its order leaves the quote active, so the retry on the same
      * purchase returns that order instead of creating a second one the same payment would complete.
+     * Callers have verified the purchase of the quote before.
      *
      * @return int|string
      * @throws PaymentException
@@ -94,7 +95,7 @@ abstract class PlaceOrderPluginAbstract
     {
         $purchaseId = $this->paymentDataHelper->getPurchaseId($quote->getPayment());
         if ($purchaseId === null) {
-            return $place();
+            return $this->orderPlacementState->placeVerified((int)$quote->getId(), $place);
         }
 
         if (!$this->lockManager->lock($purchaseId, self::PLACEMENT_LOCK_WAIT_SECONDS)) {
@@ -107,7 +108,7 @@ abstract class PlaceOrderPluginAbstract
         try {
             $placedOrder = $this->findPlacedOrder($quote, $purchaseId);
             if ($placedOrder === null) {
-                return $place();
+                return $this->orderPlacementState->placeVerified((int)$quote->getId(), $place);
             }
 
             $this->logger->warning(sprintf(
