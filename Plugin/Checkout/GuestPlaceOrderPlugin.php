@@ -80,7 +80,7 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
         PaymentInterface $paymentMethod,
         ?AddressInterface $billingAddress = null
     ) {
-        if (isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if ($this->isAvardaPlacement($paymentMethod)) {
             $additionalData = json_decode($paymentMethod->getAdditionalData()['avarda'] ?? '', true);
             $quoteIdMask = $this->quoteIdMaskFactory->create()->load($cartId, 'masked_id');
             $quote = $this->cartRepository->get($quoteIdMask->getQuoteId());
@@ -89,9 +89,11 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
             try {
                 $this->validatePurchase($quote, $additionalData);
 
-                $this->setShippingAddress($quote, $additionalData);
-                $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
-                $email = $this->checkEmail($email, $additionalData);
+                if (is_array($additionalData)) {
+                    $this->setShippingAddress($quote, $additionalData);
+                    $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
+                    $email = $this->checkEmail($email, $additionalData);
+                }
 
                 $this->assertTotalMatchesPurchase($quote);
             } catch (Exception $e) {
@@ -118,7 +120,7 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
         $place = function () use ($proceed, $cartId, $email, $paymentMethod, $billingAddress) {
             return $proceed($cartId, $email, $paymentMethod, $billingAddress);
         };
-        if (!isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if (!$this->isAvardaPlacement($paymentMethod)) {
             return $place();
         }
 

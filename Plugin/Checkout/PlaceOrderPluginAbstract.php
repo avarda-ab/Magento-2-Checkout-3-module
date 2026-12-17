@@ -23,6 +23,7 @@ use Magento\Framework\Lock\LockManagerInterface;
 use Magento\InventoryInStorePickupShippingApi\Model\Carrier\InStorePickup;
 use Magento\Quote\Api\Data\AddressInterface;
 use Magento\Quote\Api\Data\CartInterface;
+use Magento\Quote\Api\Data\PaymentInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\AddressFactory;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -70,6 +71,16 @@ abstract class PlaceOrderPluginAbstract
         $this->lockManager = $lockManager;
         $this->orderRepository = $orderRepository;
         $this->searchCriteriaBuilder = $searchCriteriaBuilder;
+    }
+
+    /**
+     * The purchase has to cover the cart on every Avarda placement, also when the request leaves out the
+     * data of the Avarda form.
+     */
+    public function isAvardaPlacement(PaymentInterface $paymentMethod): bool
+    {
+        return isset($paymentMethod->getAdditionalData()['avarda'])
+            || $this->paymentDataHelper->isAvardaMethod((string)$paymentMethod->getMethod());
     }
 
     /**
@@ -293,16 +304,18 @@ abstract class PlaceOrderPluginAbstract
     /**
      * Validate that frontend purchaseId matches purchaseId saved in quote
      *
-     * @param $quote Quote|CartInterface
-     * @param $data array
-     * @return true
+     * @param CartInterface|Quote $quote
+     * @param mixed $data The decoded form data of the Avarda checkout, if the request had any
      * @throws LocalizedException
      */
-    public function validatePurchase($quote, $data): bool
+    public function validatePurchase(CartInterface $quote, mixed $data): bool
     {
-        $purchaseId = $quote->getPayment()->getAdditionalInformation(PaymentDetailsInterface::PURCHASE_DATA)['purchaseId'] ?? '';
-        if ($purchaseId != $data['purchaseId']) {
-            $this->resyncPurchase($quote, $data['purchaseId'] ?? '');
+        $purchaseId = $quote->getPayment()
+            ->getAdditionalInformation(PaymentDetailsInterface::PURCHASE_DATA)['purchaseId'] ?? '';
+        // A placement without the form data names no purchase, so the purchase of the cart is validated
+        $requestedPurchaseId = $data['purchaseId'] ?? $purchaseId;
+        if ($purchaseId == '' || $purchaseId != $requestedPurchaseId) {
+            $this->resyncPurchase($quote, $requestedPurchaseId);
         }
 
         // The customer has confirmed the amount Avarda shows, so nothing collected from here on may be

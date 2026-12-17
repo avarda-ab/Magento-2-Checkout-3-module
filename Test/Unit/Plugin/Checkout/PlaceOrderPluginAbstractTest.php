@@ -30,6 +30,7 @@ use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address;
 use Magento\Quote\Model\Quote\AddressFactory;
 use Magento\Quote\Model\Quote\Payment;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -147,6 +148,66 @@ class PlaceOrderPluginAbstractTest extends TestCase
 
         $this->expectException(LocalizedException::class);
         $this->plugin->validatePurchase($this->quoteMock, ['purchaseId' => 'other-purchase']);
+    }
+
+    /**
+     * @dataProvider missingFormDataProvider
+     */
+    #[DataProvider('missingFormDataProvider')]
+    public function testPurchaseOfTheCartIsValidatedWithoutFormData(?array $data): void
+    {
+        $this->paymentDataHelperMock->method('getPurchaseTotal')->willReturn(23.97);
+
+        $this->paymentQueueRepositoryMock->expects($this->never())->method('get');
+        $this->quotePaymentManagementMock->expects($this->once())
+            ->method('updatePurchaseStatus')
+            ->with($this->quoteMock);
+        $this->quotePaymentManagementMock->expects($this->once())
+            ->method('updateItems')
+            ->with($this->quoteMock);
+
+        $this->assertTrue($this->plugin->validatePurchase($this->quoteMock, $data));
+    }
+
+    /**
+     * @dataProvider missingFormDataProvider
+     */
+    #[DataProvider('missingFormDataProvider')]
+    public function testPurchaseTotalMismatchIsRefusedWithoutFormData(?array $data): void
+    {
+        $this->paymentDataHelperMock->method('getPurchaseTotal')->willReturn(10.00);
+        $quote = $this->createQuote($this->paymentMock, null, 60.00);
+
+        $this->quotePaymentManagementMock->expects($this->never())->method('updateItems');
+
+        $this->expectException(PaymentException::class);
+        $this->plugin->validatePurchase($quote, $data);
+    }
+
+    /**
+     * @dataProvider missingFormDataProvider
+     */
+    #[DataProvider('missingFormDataProvider')]
+    public function testCartWithoutPurchaseIsRejectedWithoutFormData(?array $data): void
+    {
+        $payment = $this->createMock(Payment::class);
+        $quote = $this->createQuote($payment);
+
+        $this->quotePaymentManagementMock->expects($this->never())->method('updatePurchaseStatus');
+        $this->quotePaymentManagementMock->expects($this->never())->method('updateItems');
+        $payment->expects($this->never())->method('save');
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('Validation error, please refresh page and try again');
+        $this->plugin->validatePurchase($quote, $data);
+    }
+
+    public static function missingFormDataProvider(): array
+    {
+        return [
+            'no form data' => [null],
+            'form data without a purchase' => [[]],
+        ];
     }
 
     public function testCompletedPurchaseWithChangedTotalIsRenewedAndRejected(): void

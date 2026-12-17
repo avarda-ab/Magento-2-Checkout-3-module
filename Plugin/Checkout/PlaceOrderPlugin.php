@@ -74,7 +74,7 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
         PaymentInterface $paymentMethod,
         ?AddressInterface $billingAddress = null
     ) {
-        if (isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if ($this->isAvardaPlacement($paymentMethod)) {
             $additionalData = json_decode($paymentMethod->getAdditionalData()['avarda'] ?? '', true);
             $quote = $this->cartRepository->getActive($cartId);
 
@@ -82,8 +82,10 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
             try {
                 $this->validatePurchase($quote, $additionalData);
 
-                $this->setShippingAddress($quote, $additionalData);
-                $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
+                if (is_array($additionalData)) {
+                    $this->setShippingAddress($quote, $additionalData);
+                    $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
+                }
 
                 $this->assertTotalMatchesPurchase($quote);
             } catch (Exception $e) {
@@ -109,7 +111,7 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
         $place = function () use ($proceed, $cartId, $paymentMethod, $billingAddress) {
             return $proceed($cartId, $paymentMethod, $billingAddress);
         };
-        if (!isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if (!$this->isAvardaPlacement($paymentMethod)) {
             return $place();
         }
 
