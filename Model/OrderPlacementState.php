@@ -15,6 +15,7 @@ namespace Avarda\Checkout3\Model;
 class OrderPlacementState
 {
     protected bool $placingOrder = false;
+    protected ?int $verifiedQuoteId = null;
 
     public function start(): void
     {
@@ -29,5 +30,25 @@ class OrderPlacementState
     public function isPlacingOrder(): bool
     {
         return $this->placingOrder;
+    }
+
+    /**
+     * The payment information routes place their order through the cart management, which checks the purchase
+     * of every Avarda cart, so a cart already checked on the way in is not checked again inside.
+     */
+    public function placeVerified(int $quoteId, callable $place): mixed
+    {
+        $previousQuoteId = $this->verifiedQuoteId;
+        $this->verifiedQuoteId = $quoteId;
+        try {
+            return $place();
+        } finally {
+            $this->verifiedQuoteId = $previousQuoteId;
+        }
+    }
+
+    public function isVerified(int $quoteId): bool
+    {
+        return $this->verifiedQuoteId === $quoteId;
     }
 }

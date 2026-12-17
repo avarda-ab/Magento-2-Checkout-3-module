@@ -28,7 +28,7 @@ use Psr\Log\LoggerInterface;
 
 class SaveOrder extends AbstractCheckout
 {
-    const LOCK_WAIT_SECONDS = 10;
+    public const LOCK_WAIT_SECONDS = 10;
 
     protected QuotePaymentManagementInterface $quotePaymentManagement;
     protected AvardaOrderRepositoryInterface $avardaOrderRepository;
@@ -69,10 +69,9 @@ class SaveOrder extends AbstractCheckout
     /**
      * Order success action or if user canceled payment
      *
-     * @return ResultInterface
      * @throws NoSuchEntityException
      */
-    public function execute()
+    public function execute(): ResultInterface
     {
         $order = null;
         $locked = false;

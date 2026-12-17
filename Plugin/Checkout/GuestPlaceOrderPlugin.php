@@ -23,6 +23,7 @@ use Magento\Quote\Api\Data\AddressInterface;
 use Magento\Quote\Api\Data\PaymentInterface;
 use Magento\Quote\Model\Quote\AddressFactory;
 use Psr\Log\LoggerInterface;
+use Throwable;
 use Magento\Quote\Model\QuoteIdMaskFactory;
 use Magento\Sales\Api\OrderRepositoryInterface;
 
@@ -64,12 +65,6 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
     }
 
     /**
-     * @param $subject
-     * @param $cartId
-     * @param $email
-     * @param PaymentInterface $paymentMethod
-     * @param AddressInterface|null $billingAddress
-     * @return void|array
      * @throws NoSuchEntityException
      * @throws LocalizedException
      */
@@ -78,9 +73,9 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
         $cartId,
         $email,
         PaymentInterface $paymentMethod,
-        ?AddressInterface $billingAddress = null
+        ?AddressInterface $billingAddress = null,
     ) {
-        if (isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if ($this->isAvardaPlacement($paymentMethod)) {
             $additionalData = json_decode($paymentMethod->getAdditionalData()['avarda'] ?? '', true);
             $quoteIdMask = $this->quoteIdMaskFactory->create()->load($cartId, 'masked_id');
             $quote = $this->cartRepository->get($quoteIdMask->getQuoteId());
@@ -89,9 +84,11 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
             try {
                 $this->validatePurchase($quote, $additionalData);
 
-                $this->setShippingAddress($quote, $additionalData);
-                $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
-                $email = $this->checkEmail($email, $additionalData);
+                if (is_array($additionalData)) {
+                    $this->setShippingAddress($quote, $additionalData);
+                    $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
+                    $email = $this->checkEmail($email, $additionalData);
+                }
 
                 $this->assertTotalMatchesPurchase($quote);
             } catch (Exception $e) {
@@ -104,7 +101,6 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
     }
 
     /**
-     * @return int|string
      * @throws LocalizedException
      */
     public function aroundSavePaymentInformationAndPlaceOrder(
@@ -118,19 +114,21 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
         $place = function () use ($proceed, $cartId, $email, $paymentMethod, $billingAddress) {
             return $proceed($cartId, $email, $paymentMethod, $billingAddress);
         };
-        if (!isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if (!$this->isAvardaPlacement($paymentMethod)) {
             return $place();
         }
 
         $quoteIdMask = $this->quoteIdMaskFactory->create()->load($cartId, 'masked_id');
 
-        return $this->placeOrderOnce($this->cartRepository->get($quoteIdMask->getQuoteId()), $place);
+        try {
+            return $this->placeOrderOnce($this->cartRepository->get($quoteIdMask->getQuoteId()), $place);
+        } catch (Throwable $e) {
+            $this->orderPlacementState->stop();
+            throw $e;
+        }
     }
 
     /**
-     * @param $subject
-     * @param $orderId
-     * @return mixed
      * @throws AlreadyExistsException
      */
     public function afterSavePaymentInformationAndPlaceOrder($subject, $orderId)

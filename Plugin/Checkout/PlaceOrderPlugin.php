@@ -24,6 +24,7 @@ use Magento\Quote\Api\Data\PaymentInterface;
 use Magento\Quote\Model\Quote\AddressFactory;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 class PlaceOrderPlugin extends PlaceOrderPluginAbstract
 {
@@ -60,11 +61,6 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
     }
 
     /**
-     * @param $subject
-     * @param $cartId
-     * @param PaymentInterface $paymentMethod
-     * @param AddressInterface|null $billingAddress
-     * @return void|array
      * @throws NoSuchEntityException
      * @throws LocalizedException
      */
@@ -72,9 +68,9 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
         $subject,
         $cartId,
         PaymentInterface $paymentMethod,
-        ?AddressInterface $billingAddress = null
+        ?AddressInterface $billingAddress = null,
     ) {
-        if (isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if ($this->isAvardaPlacement($paymentMethod)) {
             $additionalData = json_decode($paymentMethod->getAdditionalData()['avarda'] ?? '', true);
             $quote = $this->cartRepository->getActive($cartId);
 
@@ -82,8 +78,10 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
             try {
                 $this->validatePurchase($quote, $additionalData);
 
-                $this->setShippingAddress($quote, $additionalData);
-                $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
+                if (is_array($additionalData)) {
+                    $this->setShippingAddress($quote, $additionalData);
+                    $billingAddress = $this->setBillingAddress($billingAddress, $additionalData);
+                }
 
                 $this->assertTotalMatchesPurchase($quote);
             } catch (Exception $e) {
@@ -96,7 +94,6 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
     }
 
     /**
-     * @return int|string
      * @throws LocalizedException
      */
     public function aroundSavePaymentInformationAndPlaceOrder(
@@ -109,18 +106,19 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
         $place = function () use ($proceed, $cartId, $paymentMethod, $billingAddress) {
             return $proceed($cartId, $paymentMethod, $billingAddress);
         };
-        if (!isset($paymentMethod->getAdditionalData()['avarda'])) {
+        if (!$this->isAvardaPlacement($paymentMethod)) {
             return $place();
         }
 
-        return $this->placeOrderOnce($this->cartRepository->get($cartId), $place);
+        try {
+            return $this->placeOrderOnce($this->cartRepository->get($cartId), $place);
+        } catch (Throwable $e) {
+            $this->orderPlacementState->stop();
+            throw $e;
+        }
     }
 
     /**
-     * @param $subject
-     * @param $orderId
-     * @param $cartId
-     * @return mixed
      * @throws AlreadyExistsException
      * @throws NoSuchEntityException
      */

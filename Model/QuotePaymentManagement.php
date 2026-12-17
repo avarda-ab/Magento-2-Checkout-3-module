@@ -6,6 +6,7 @@
 
 namespace Avarda\Checkout3\Model;
 
+use Avarda\Checkout3\Api\Data\ItemDetailsListInterface;
 use Avarda\Checkout3\Api\Data\PaymentDetailsInterface;
 use Avarda\Checkout3\Api\Data\PaymentQueueInterfaceFactory;
 use Avarda\Checkout3\Api\ItemManagementInterface;
@@ -13,6 +14,7 @@ use Avarda\Checkout3\Api\ItemStorageInterface;
 use Avarda\Checkout3\Api\OrphanPurchaseResolverInterface;
 use Avarda\Checkout3\Api\PaymentQueueRepositoryInterface;
 use Avarda\Checkout3\Api\QuotePaymentManagementInterface;
+use Avarda\Checkout3\Exception\PurchaseUnverifiedException;
 use Avarda\Checkout3\Helper\PaymentData;
 use Avarda\Checkout3\Helper\PaymentMethod;
 use Avarda\Checkout3\Helper\PurchaseState;
@@ -124,7 +126,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function getPurchaseData($cartId, $renew = false)
+    public function getPurchaseData($cartId, bool $renew = false): array
     {
         $quote = $this->getQuote($cartId);
         $locked = $this->quoteLock->lock($quote->getId());
@@ -175,7 +177,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
      * @return array
      * @throws LocalizedException
      */
-    public function initializePurchase(CartInterface $quote)
+    public function initializePurchase(CartInterface $quote): array
     {
         $locked = $this->quoteLock->lock($quote->getId());
         try {
@@ -209,10 +211,9 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
 
     /**
      * @param CartInterface|Quote $quote
-     * @return array
      * @throws LocalizedException
      */
-    protected function doInitializePurchase(CartInterface $quote)
+    public function doInitializePurchase(CartInterface $quote): array
     {
         $addressesCleared = false;
         $this->reserveOrderId($quote);
@@ -316,7 +317,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
      *
      * @param CartInterface|Quote $quote
      */
-    protected function reserveOrderId(CartInterface $quote): void
+    public function reserveOrderId(CartInterface $quote): void
     {
         if ($quote->getId() && !$quote->getIsActive()) {
             $order = $this->orphanPurchaseResolver->findPendingOrderForQuote((int)$quote->getId());
@@ -329,11 +330,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
         $quote->reserveOrderId();
     }
 
-    /**
-     * @param CartInterface|Quote $quote
-     * @return void
-     */
-    protected function reloadPayment(CartInterface $quote)
+    public function reloadPayment(CartInterface $quote): void
     {
         $payment = $quote->getPayment();
         if ($payment->getId()) {
@@ -344,7 +341,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function getItemDetailsList($cartId)
+    public function getItemDetailsList($cartId): ItemDetailsListInterface
     {
         $quote = $this->getQuote($cartId);
         $this->itemStorage->setItems($quote->getItems());
@@ -354,7 +351,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateItems(CartInterface $quote)
+    public function updateItems(CartInterface $quote): void
     {
         $this->executeCommand('avarda_update_items', $quote);
     }
@@ -362,7 +359,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateDeliveryAddress(CartInterface $quote)
+    public function updateDeliveryAddress(CartInterface $quote): void
     {
         $this->executeCommand('update_delivery_address', $quote);
     }
@@ -370,7 +367,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function setQuoteIsActive($cartId, $isActive)
+    public function setQuoteIsActive($cartId, $isActive): void
     {
         $quote = $this->getQuote($cartId);
         try {
@@ -389,7 +386,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updatePaymentStatus($cartId)
+    public function updatePaymentStatus($cartId): void
     {
         if ($cartId instanceof CartInterface) {
             $quote = $cartId;
@@ -403,7 +400,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateOnlyPaymentStatus($quote)
+    public function updateOnlyPaymentStatus($quote): void
     {
         if (!$quote instanceof CartInterface) {
             $quote = $this->getQuote($quote);
@@ -415,7 +412,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updatePurchaseStatus(CartInterface $quote)
+    public function updatePurchaseStatus(CartInterface $quote): void
     {
         $this->isAvardaPayment($quote);
         $this->executeCommand('avarda_get_purchase_status', $quote);
@@ -424,7 +421,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateOrderPaymentStatus($order)
+    public function updateOrderPaymentStatus($order): void
     {
         $this->executeCommand('avarda_update_order_status', $order);
     }
@@ -432,19 +429,18 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateOnlyOrderPaymentStatus($order)
+    public function updateOnlyOrderPaymentStatus($order): void
     {
         $this->executeCommand('avarda_get_only_status', $order);
     }
 
     /**
      * @param OrderInterface|Order $order
-     * @return void
      * @throws PaymentException
      * @throws LocalizedException
      * @throws NoSuchEntityException
      */
-    public function finalizeOrder($order)
+    public function finalizeOrder($order): void
     {
         $state = $this->paymentDataHelper->getState($order->getPayment());
         if (!$this->purchaseStateHelper->isComplete($state)) {
@@ -462,6 +458,8 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
             );
         }
 
+        $probe = $this->assertPurchaseCoversOrder($order);
+
         $purchaseData = $this->paymentDataHelper->getPurchaseData(
             $order->getPayment()
         );
@@ -478,6 +476,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
             $order->setState($this->getState($newStatus));
             $order->setStatus($newStatus);
             $order->addCommentToStatusHistory(__('Payment has been accepted.'));
+            $this->recordOverpayment($order, $probe);
 
             $payment = $order->getPayment();
             $payment->setBaseAmountAuthorized($order->getBaseTotalDue());
@@ -498,9 +497,118 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     }
 
     /**
+     * The purchase is read into a detached payment copy, so its total never sticks to the saved payment.
+     * Callers cancel the order as unpaid on a PaymentException, so only a confirmed shortfall is one: a
+     * failed status call is thrown as it is, and a response without the total or currency as unverified.
+     * A purchase above the order total still covers it, and the returned copy tells by how much.
+     *
+     * @param OrderInterface|Order $order
+     * @throws PaymentException
+     * @throws PurchaseUnverifiedException
+     * @throws NotFoundException
+     * @throws CommandException
+     */
+    public function assertPurchaseCoversOrder(OrderInterface $order): InfoInterface
+    {
+        $probe = clone $order->getPayment();
+        $this->commandPool->get('avarda_get_purchase_status')->execute([
+            'payment' => $this->paymentDataObjectFactory->create($probe),
+            'amount' => $order->getGrandTotal(),
+        ]);
+
+        $purchaseId = (string)$this->paymentDataHelper->getPurchaseId($probe);
+        $purchaseTotal = $this->paymentDataHelper->getPurchaseTotal($probe);
+        $purchaseCurrency = (string)$probe->getAdditionalInformation(PaymentData::PURCHASE_CURRENCY);
+        if ($purchaseTotal === null || $purchaseCurrency === '') {
+            $this->recordFinalizeRefusal($order, (string)__(
+                'Avarda payment confirmation was refused: Avarda did not report the total or currency of'
+                . ' purchase %1, so it could not be verified against the order total.',
+                $purchaseId
+            ));
+
+            throw new PurchaseUnverifiedException(__('The total of the Avarda purchase could not be verified.'));
+        }
+
+        if ($this->paymentDataHelper->purchaseTotalCoversOrder($probe, $order)) {
+            return $probe;
+        }
+
+        $this->recordFinalizeRefusal($order, (string)__(
+            'Avarda payment confirmation was refused: the total of purchase %1 (%2) does not match the order'
+            . ' total (%3).',
+            $purchaseId,
+            $this->formatAmount($purchaseTotal, $purchaseCurrency),
+            $this->formatAmount((float)$order->getGrandTotal(), (string)$order->getOrderCurrencyCode())
+        ));
+
+        throw new PaymentException(__('Order total does not match the completed Avarda purchase.'));
+    }
+
+    /**
+     * Refusing an overpaid purchase would cancel an order the customer paid in full, so it is accepted and
+     * the difference is left for the merchant to settle.
+     *
+     * @param OrderInterface|Order $order
+     */
+    public function recordOverpayment(OrderInterface $order, InfoInterface $probe): void
+    {
+        if (!$this->paymentDataHelper->purchaseTotalExceedsOrder($probe, $order)) {
+            return;
+        }
+
+        $comment = (string)__(
+            'Avarda purchase %1 total (%2) is higher than the order total (%3). The order was accepted as paid.',
+            (string)$this->paymentDataHelper->getPurchaseId($probe),
+            $this->formatAmount(
+                (float)$this->paymentDataHelper->getPurchaseTotal($probe),
+                (string)$probe->getAdditionalInformation(PaymentData::PURCHASE_CURRENCY)
+            ),
+            $this->formatAmount((float)$order->getGrandTotal(), (string)$order->getOrderCurrencyCode())
+        );
+        $this->logger->warning(sprintf('Avarda order %s: %s', $order->getIncrementId(), $comment));
+        $order->addCommentToStatusHistory($comment);
+    }
+
+    public function formatAmount(float $amount, string $currency): string
+    {
+        return number_format($amount, 2, '.', '') . ' ' . $currency;
+    }
+
+    /**
+     * The completion cron retries a refused order on every run, so the refusal is logged and commented
+     * once. An order that is no longer pending was accepted or cancelled before and keeps its history.
+     *
+     * @param OrderInterface|Order $order
+     */
+    public function recordFinalizeRefusal(OrderInterface $order, string $comment): void
+    {
+        if ($order->getState() !== Order::STATE_PENDING_PAYMENT) {
+            return;
+        }
+
+        foreach ($order->getStatusHistories() ?? [] as $history) {
+            if ($history->getComment() === $comment) {
+                return;
+            }
+        }
+
+        $this->logger->critical(sprintf('Avarda order %s: %s', $order->getIncrementId(), $comment));
+        try {
+            $order->addCommentToStatusHistory($comment);
+            $this->orderRepository->save($order);
+        } catch (Exception $e) {
+            $this->logger->error(sprintf(
+                'Avarda order %s refusal comment could not be saved: %s',
+                $order->getIncrementId(),
+                $e->getMessage()
+            ));
+        }
+    }
+
+    /**
      * {@inheritdoc}
      */
-    public function getQuoteIdByPurchaseId($purchaseId)
+    public function getQuoteIdByPurchaseId($purchaseId): int|string
     {
         $paymentQueue = $this->paymentQueueRepository->get($purchaseId);
         if ($paymentQueue->getQuoteId() === null) {
@@ -526,13 +634,11 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     }
 
     /**
-     * @param string $commandCode
      * @param CartInterface|Quote|OrderInterface $quote
-     * @return void
      * @throws NotFoundException
      * @throws CommandException
      */
-    protected function executeCommand($commandCode, $quote)
+    public function executeCommand(string $commandCode, CartInterface|OrderInterface $quote): void
     {
         $arguments['amount'] = $quote->getGrandTotal();
 
@@ -556,11 +662,11 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     }
 
     /**
-     * @param int $cartId
+     * @param int|string $cartId
      * @return CartInterface|Quote
      * @throws NoSuchEntityException
      */
-    public function getQuote($cartId)
+    public function getQuote($cartId): CartInterface
     {
         if (!isset($this->quote) || $this->quote->getId() !== $cartId) {
             $this->quote = $this->quoteRepository->get($cartId);
@@ -570,11 +676,9 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     }
 
     /**
-     * @param CartInterface|Quote $quote
-     * @return void
      * @throws PaymentException
      */
-    protected function isAvardaPayment(CartInterface $quote)
+    public function isAvardaPayment(CartInterface $quote): void
     {
         if (!$this->paymentDataHelper->isAvardaPayment($quote->getPayment())) {
             throw new PaymentException(__(self::ERROR_QUOTE_MISSING_PURCHASE, [
@@ -583,11 +687,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
         }
     }
 
-    /**
-     * @param string|null $status
-     * @return string|null
-     */
-    private function getState($status)
+    public function getState(?string $status): ?string
     {
         $collection = $this->statusCollectionFactory->create()->joinStates();
         $status = $collection->addAttributeToFilter('main_table.status', $status)->getFirstItem();

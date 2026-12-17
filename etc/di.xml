@@ -78,6 +78,9 @@
     <type name="Magento\Checkout\Api\PaymentInformationManagementInterface">
         <plugin name="avarda_checkout3_place_order" type="Avarda\Checkout3\Plugin\Checkout\PlaceOrderPlugin" />
     </type>
+    <type name="Magento\Quote\Api\CartManagementInterface">
+        <plugin name="avarda_checkout3_cart_management_place_order_around" type="Avarda\Checkout3\Plugin\Magento\Quote\Api\CartManagementPlugin" />
+    </type>
     <!-- Avarda payment methods -->
     <virtualType name="AvardaCheckout3Facade" type="Magento\Payment\Model\Method\Adapter">
         <arguments>

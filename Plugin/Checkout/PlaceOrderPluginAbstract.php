@@ -23,6 +23,7 @@ use Magento\Framework\Lock\LockManagerInterface;
 use Magento\InventoryInStorePickupShippingApi\Model\Carrier\InStorePickup;
 use Magento\Quote\Api\Data\AddressInterface;
 use Magento\Quote\Api\Data\CartInterface;
+use Magento\Quote\Api\Data\PaymentInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\AddressFactory;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -32,7 +33,7 @@ use Psr\Log\LoggerInterface;
 
 abstract class PlaceOrderPluginAbstract
 {
-    const PLACEMENT_LOCK_WAIT_SECONDS = 10;
+    public const PLACEMENT_LOCK_WAIT_SECONDS = 10;
 
     protected AvardaOrderRepositoryInterface $avardaOrderRepository;
     protected AddressFactory $addressFactory;
@@ -73,17 +74,27 @@ abstract class PlaceOrderPluginAbstract
     }
 
     /**
+     * The purchase has to cover the cart on every Avarda placement, also when the request leaves out the
+     * data of the Avarda form.
+     */
+    public function isAvardaPlacement(PaymentInterface $paymentMethod): bool
+    {
+        return isset($paymentMethod->getAdditionalData()['avarda'])
+            || $this->paymentDataHelper->isAvardaMethod((string)$paymentMethod->getMethod());
+    }
+
+    /**
      * A placement that failed after saving its order leaves the quote active, so the retry on the same
      * purchase returns that order instead of creating a second one the same payment would complete.
+     * Callers have verified the purchase of the quote before.
      *
-     * @return int|string
      * @throws PaymentException
      */
-    protected function placeOrderOnce(CartInterface $quote, callable $place)
+    public function placeOrderOnce(CartInterface $quote, callable $place): int|string
     {
         $purchaseId = $this->paymentDataHelper->getPurchaseId($quote->getPayment());
         if ($purchaseId === null) {
-            return $place();
+            return $this->orderPlacementState->placeVerified((int)$quote->getId(), $place);
         }
 
         if (!$this->lockManager->lock($purchaseId, self::PLACEMENT_LOCK_WAIT_SECONDS)) {
@@ -96,7 +107,7 @@ abstract class PlaceOrderPluginAbstract
         try {
             $placedOrder = $this->findPlacedOrder($quote, $purchaseId);
             if ($placedOrder === null) {
-                return $place();
+                return $this->orderPlacementState->placeVerified((int)$quote->getId(), $place);
             }
 
             $this->logger->warning(sprintf(
@@ -113,7 +124,7 @@ abstract class PlaceOrderPluginAbstract
         }
     }
 
-    protected function findPlacedOrder(CartInterface $quote, string $purchaseId): ?OrderInterface
+    public function findPlacedOrder(CartInterface $quote, string $purchaseId): ?OrderInterface
     {
         $searchCriteria = $this->searchCriteriaBuilder
             ->addFilter(OrderInterface::QUOTE_ID, (int)$quote->getId())
@@ -130,12 +141,7 @@ abstract class PlaceOrderPluginAbstract
         return null;
     }
 
-    /**
-     * @param $quote CartInterface
-     * @param $additionalData array
-     * @return void
-     */
-    public function setShippingAddress($quote, $additionalData)
+    public function setShippingAddress(CartInterface $quote, array $additionalData): void
     {
         $shippingAddress = $quote->getShippingAddress();
         $isInStorePickup = $shippingAddress->getShippingMethod() === InStorePickup::DELIVERY_METHOD;
@@ -178,7 +184,7 @@ abstract class PlaceOrderPluginAbstract
      * @param CartInterface|Quote $quote
      * @throws PaymentException
      */
-    public function assertTotalMatchesPurchase($quote): void
+    public function assertTotalMatchesPurchase(CartInterface $quote): void
     {
         // Collecting totals can re-sync and overwrite the stored amount
         $syncedTotal = $this->paymentDataHelper->getSyncedTotal($quote->getPayment());
@@ -227,12 +233,7 @@ abstract class PlaceOrderPluginAbstract
         return array_map($normalize, $current) === array_map($normalize, $incoming);
     }
 
-    /**
-     * @param $billingAddress AddressInterface
-     * @param $additionalData array
-     * @return AddressInterface
-     */
-    public function setBillingAddress($billingAddress, $additionalData)
+    public function setBillingAddress(?AddressInterface $billingAddress, array $additionalData): AddressInterface
     {
         if (!$billingAddress) {
             $billingAddress = $this->addressFactory->create();
@@ -247,7 +248,10 @@ abstract class PlaceOrderPluginAbstract
             $billingAddress->setLastname($additionalData['invoicingAddress']['lastName']);
         }
 
-        $billingAddress->setStreet([$additionalData['invoicingAddress']['address1'], $additionalData['invoicingAddress']['address2']]);
+        $billingAddress->setStreet([
+            $additionalData['invoicingAddress']['address1'],
+            $additionalData['invoicingAddress']['address2'],
+        ]);
         $billingAddress->setCity($additionalData['invoicingAddress']['city']);
         $billingAddress->setPostcode($additionalData['invoicingAddress']['zip']);
         $billingAddress->setCountryId($additionalData['invoicingAddress']['country']);
@@ -261,14 +265,12 @@ abstract class PlaceOrderPluginAbstract
     }
 
     /**
-     * @param $orderId int|string
-     * @param $order Quote|CartInterface|Order|OrderInterface
-     * @return void
      * @throws AlreadyExistsException
      */
-    public function saveOrderCreated($orderId, $order)
+    public function saveOrderCreated(int|string $orderId, CartInterface|OrderInterface $order): void
     {
-        $purchaseId = $order->getPayment()->getAdditionalInformation(PaymentDetailsInterface::PURCHASE_DATA)['purchaseId'];
+        $purchaseId = $order->getPayment()
+            ->getAdditionalInformation(PaymentDetailsInterface::PURCHASE_DATA)['purchaseId'];
         // A retry that reused an already placed order may find its mapping in place
         if ((int)$this->avardaOrderRepository->getByPurchaseId($purchaseId)->getOrderId() === (int)$orderId) {
             return;
@@ -276,12 +278,7 @@ abstract class PlaceOrderPluginAbstract
         $this->avardaOrderRepository->save($purchaseId, $orderId);
     }
 
-    /**
-     * @param string $email
-     * @param array $additionalData
-     * @return string
-     */
-    public function checkEmail($email, $additionalData)
+    public function checkEmail(?string $email, array $additionalData): ?string
     {
         if (!$email) {
             $email = $additionalData['email'];
@@ -293,16 +290,18 @@ abstract class PlaceOrderPluginAbstract
     /**
      * Validate that frontend purchaseId matches purchaseId saved in quote
      *
-     * @param $quote Quote|CartInterface
-     * @param $data array
-     * @return true
+     * @param CartInterface|Quote $quote
+     * @param mixed $data The decoded form data of the Avarda checkout, if the request had any
      * @throws LocalizedException
      */
-    public function validatePurchase($quote, $data): bool
+    public function validatePurchase(CartInterface $quote, mixed $data): bool
     {
-        $purchaseId = $quote->getPayment()->getAdditionalInformation(PaymentDetailsInterface::PURCHASE_DATA)['purchaseId'] ?? '';
-        if ($purchaseId != $data['purchaseId']) {
-            $this->resyncPurchase($quote, $data['purchaseId'] ?? '');
+        $purchaseId = $quote->getPayment()
+            ->getAdditionalInformation(PaymentDetailsInterface::PURCHASE_DATA)['purchaseId'] ?? '';
+        // A placement without the form data names no purchase, so the purchase of the cart is validated
+        $requestedPurchaseId = $data['purchaseId'] ?? $purchaseId;
+        if ($purchaseId == '' || $purchaseId != $requestedPurchaseId) {
+            $this->resyncPurchase($quote, $requestedPurchaseId);
         }
 
         // The customer has confirmed the amount Avarda shows, so nothing collected from here on may be
@@ -356,7 +355,7 @@ abstract class PlaceOrderPluginAbstract
      *
      * @param CartInterface|Quote $quote
      */
-    public function fetchPurchaseTotal($quote): ?float
+    public function fetchPurchaseTotal(CartInterface $quote): ?float
     {
         try {
             $this->quotePaymentManagement->updatePurchaseStatus($quote);
@@ -386,7 +385,7 @@ abstract class PlaceOrderPluginAbstract
      *
      * @param CartInterface|Quote $quote
      */
-    public function restoreMissingShippingRate($quote): void
+    public function restoreMissingShippingRate(CartInterface $quote): void
     {
         if ($quote->isVirtual()) {
             return;
@@ -412,11 +411,11 @@ abstract class PlaceOrderPluginAbstract
     /**
      * A concurrent initialization can leave the quote payment holding a different purchase.
      *
-     * @param $quote Quote|CartInterface
-     * @param $purchaseId string
+     * @param CartInterface|Quote $quote
+     * @param mixed $purchaseId The purchase id the request names, as it was decoded
      * @throws LocalizedException
      */
-    protected function resyncPurchase($quote, $purchaseId)
+    public function resyncPurchase(CartInterface $quote, mixed $purchaseId): void
     {
         $paymentQueue = null;
         if ($purchaseId) {
