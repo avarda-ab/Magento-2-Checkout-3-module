@@ -6,6 +6,7 @@
 
 namespace Avarda\Checkout3\Model;
 
+use Avarda\Checkout3\Api\Data\ItemDetailsListInterface;
 use Avarda\Checkout3\Api\Data\PaymentDetailsInterface;
 use Avarda\Checkout3\Api\Data\PaymentQueueInterfaceFactory;
 use Avarda\Checkout3\Api\ItemManagementInterface;
@@ -125,7 +126,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function getPurchaseData($cartId, $renew = false)
+    public function getPurchaseData($cartId, bool $renew = false): array
     {
         $quote = $this->getQuote($cartId);
         $locked = $this->quoteLock->lock($quote->getId());
@@ -176,7 +177,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
      * @return array
      * @throws LocalizedException
      */
-    public function initializePurchase(CartInterface $quote)
+    public function initializePurchase(CartInterface $quote): array
     {
         $locked = $this->quoteLock->lock($quote->getId());
         try {
@@ -210,10 +211,9 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
 
     /**
      * @param CartInterface|Quote $quote
-     * @return array
      * @throws LocalizedException
      */
-    protected function doInitializePurchase(CartInterface $quote)
+    public function doInitializePurchase(CartInterface $quote): array
     {
         $addressesCleared = false;
         $this->reserveOrderId($quote);
@@ -317,7 +317,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
      *
      * @param CartInterface|Quote $quote
      */
-    protected function reserveOrderId(CartInterface $quote): void
+    public function reserveOrderId(CartInterface $quote): void
     {
         if ($quote->getId() && !$quote->getIsActive()) {
             $order = $this->orphanPurchaseResolver->findPendingOrderForQuote((int)$quote->getId());
@@ -330,11 +330,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
         $quote->reserveOrderId();
     }
 
-    /**
-     * @param CartInterface|Quote $quote
-     * @return void
-     */
-    protected function reloadPayment(CartInterface $quote)
+    public function reloadPayment(CartInterface $quote): void
     {
         $payment = $quote->getPayment();
         if ($payment->getId()) {
@@ -345,7 +341,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function getItemDetailsList($cartId)
+    public function getItemDetailsList($cartId): ItemDetailsListInterface
     {
         $quote = $this->getQuote($cartId);
         $this->itemStorage->setItems($quote->getItems());
@@ -355,7 +351,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateItems(CartInterface $quote)
+    public function updateItems(CartInterface $quote): void
     {
         $this->executeCommand('avarda_update_items', $quote);
     }
@@ -363,7 +359,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateDeliveryAddress(CartInterface $quote)
+    public function updateDeliveryAddress(CartInterface $quote): void
     {
         $this->executeCommand('update_delivery_address', $quote);
     }
@@ -371,7 +367,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function setQuoteIsActive($cartId, $isActive)
+    public function setQuoteIsActive($cartId, $isActive): void
     {
         $quote = $this->getQuote($cartId);
         try {
@@ -390,7 +386,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updatePaymentStatus($cartId)
+    public function updatePaymentStatus($cartId): void
     {
         if ($cartId instanceof CartInterface) {
             $quote = $cartId;
@@ -404,7 +400,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateOnlyPaymentStatus($quote)
+    public function updateOnlyPaymentStatus($quote): void
     {
         if (!$quote instanceof CartInterface) {
             $quote = $this->getQuote($quote);
@@ -416,7 +412,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updatePurchaseStatus(CartInterface $quote)
+    public function updatePurchaseStatus(CartInterface $quote): void
     {
         $this->isAvardaPayment($quote);
         $this->executeCommand('avarda_get_purchase_status', $quote);
@@ -425,7 +421,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateOrderPaymentStatus($order)
+    public function updateOrderPaymentStatus($order): void
     {
         $this->executeCommand('avarda_update_order_status', $order);
     }
@@ -433,19 +429,18 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function updateOnlyOrderPaymentStatus($order)
+    public function updateOnlyOrderPaymentStatus($order): void
     {
         $this->executeCommand('avarda_get_only_status', $order);
     }
 
     /**
      * @param OrderInterface|Order $order
-     * @return void
      * @throws PaymentException
      * @throws LocalizedException
      * @throws NoSuchEntityException
      */
-    public function finalizeOrder($order)
+    public function finalizeOrder($order): void
     {
         $state = $this->paymentDataHelper->getState($order->getPayment());
         if (!$this->purchaseStateHelper->isComplete($state)) {
@@ -613,7 +608,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     /**
      * {@inheritdoc}
      */
-    public function getQuoteIdByPurchaseId($purchaseId)
+    public function getQuoteIdByPurchaseId($purchaseId): int|string
     {
         $paymentQueue = $this->paymentQueueRepository->get($purchaseId);
         if ($paymentQueue->getQuoteId() === null) {
@@ -639,13 +634,11 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     }
 
     /**
-     * @param string $commandCode
      * @param CartInterface|Quote|OrderInterface $quote
-     * @return void
      * @throws NotFoundException
      * @throws CommandException
      */
-    protected function executeCommand($commandCode, $quote)
+    public function executeCommand(string $commandCode, CartInterface|OrderInterface $quote): void
     {
         $arguments['amount'] = $quote->getGrandTotal();
 
@@ -669,11 +662,11 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     }
 
     /**
-     * @param int $cartId
+     * @param int|string $cartId
      * @return CartInterface|Quote
      * @throws NoSuchEntityException
      */
-    public function getQuote($cartId)
+    public function getQuote($cartId): CartInterface
     {
         if (!isset($this->quote) || $this->quote->getId() !== $cartId) {
             $this->quote = $this->quoteRepository->get($cartId);
@@ -683,11 +676,9 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
     }
 
     /**
-     * @param CartInterface|Quote $quote
-     * @return void
      * @throws PaymentException
      */
-    protected function isAvardaPayment(CartInterface $quote)
+    public function isAvardaPayment(CartInterface $quote): void
     {
         if (!$this->paymentDataHelper->isAvardaPayment($quote->getPayment())) {
             throw new PaymentException(__(self::ERROR_QUOTE_MISSING_PURCHASE, [
@@ -696,11 +687,7 @@ class QuotePaymentManagement implements QuotePaymentManagementInterface
         }
     }
 
-    /**
-     * @param string|null $status
-     * @return string|null
-     */
-    private function getState($status)
+    public function getState(?string $status): ?string
     {
         $collection = $this->statusCollectionFactory->create()->joinStates();
         $status = $collection->addAttributeToFilter('main_table.status', $status)->getFirstItem();

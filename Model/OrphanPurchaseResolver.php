@@ -36,7 +36,7 @@ use Psr\Log\LoggerInterface;
  */
 class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
 {
-    const LOCK_TIMEOUT = 3;
+    public const LOCK_TIMEOUT = 3;
 
     protected PaymentQueueRepositoryInterface $paymentQueueRepository;
     protected PaymentQueueCollectionFactory $paymentQueueCollectionFactory;
@@ -95,7 +95,9 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
             return null;
         }
 
-        return $this->tryPurchase($order, $paymentQueue) === OrphanPurchaseResolverInterface::RESULT_REBOUND ? $order : null;
+        return $this->tryPurchase($order, $paymentQueue) === OrphanPurchaseResolverInterface::RESULT_REBOUND
+            ? $order
+            : null;
     }
 
     public function rebindToNewerPurchase(OrderInterface $order): string
@@ -201,7 +203,9 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
 
             $probe = $this->probePurchase($order, $newPurchaseId, $paymentQueue);
             if ($probe === null) {
-                return $this->isExpired($paymentQueue) ? OrphanPurchaseResolverInterface::RESULT_NONE : OrphanPurchaseResolverInterface::RESULT_NEWER_PENDING;
+                return $this->isExpired($paymentQueue)
+                    ? OrphanPurchaseResolverInterface::RESULT_NONE
+                    : OrphanPurchaseResolverInterface::RESULT_NEWER_PENDING;
             }
             $state = $this->paymentDataHelper->getState($probe);
             if (!$this->purchaseStateHelper->isComplete($state)) {
@@ -259,7 +263,7 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
      * Probes on a detached payment copy so a non-completed purchase leaves the real payment untouched.
      * Null when the state could not be fetched.
      */
-    protected function probePurchase(
+    public function probePurchase(
         OrderInterface $order,
         string $purchaseId,
         PaymentQueueInterface $paymentQueue,
@@ -295,12 +299,12 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
     /**
      * A purchase whose checkout session has expired can no longer be completed by the customer.
      */
-    protected function isExpired(PaymentQueueInterface $paymentQueue): bool
+    public function isExpired(PaymentQueueInterface $paymentQueue): bool
     {
         return $paymentQueue->getExpires() && (int)$paymentQueue->getExpires() < time();
     }
 
-    protected function purchaseTotalMatches(OrderInterface $order, InfoInterface $probe, string $purchaseId): bool
+    public function purchaseTotalMatches(OrderInterface $order, InfoInterface $probe, string $purchaseId): bool
     {
         $matches = $this->paymentDataHelper->purchaseTotalMatchesOrder($probe, $order);
 
@@ -326,7 +330,7 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
      *
      * @param string[] $lockNames
      */
-    protected function acquireLocks(array $lockNames): bool
+    public function acquireLocks(array $lockNames): bool
     {
         $acquired = [];
         try {
@@ -348,7 +352,7 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
     /**
      * @param string[] $lockNames
      */
-    protected function releaseLocks(array $lockNames): void
+    public function releaseLocks(array $lockNames): void
     {
         foreach ($lockNames as $lockName) {
             try {

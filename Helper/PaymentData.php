@@ -26,13 +26,7 @@ class PaymentData
     // can round to neighbouring cents
     public const PURCHASE_TOTAL_TOLERANCE_CENTS = 1;
 
-    /**
-     * Get purchase from payment info
-     *
-     * @param InfoInterface $payment
-     * @return string|bool
-     */
-    public function getPurchaseData(InfoInterface $payment)
+    public function getPurchaseData(InfoInterface $payment): mixed
     {
         $additionalInformation = $payment->getAdditionalInformation();
         if (is_array($additionalInformation) &&
@@ -56,13 +50,7 @@ class PaymentData
             : null;
     }
 
-    /**
-     * Get state from payment info
-     *
-     * @param InfoInterface $payment
-     * @return string
-     */
-    public function getState(InfoInterface $payment)
+    public function getState(InfoInterface $payment): string
     {
         $additionalInformation = $payment->getAdditionalInformation();
         if (is_array($additionalInformation) &&
@@ -79,13 +67,7 @@ class PaymentData
         return PurchaseState::OUTDATED;
     }
 
-    /**
-     * Get the total last synced to Avarda from payment info
-     *
-     * @param InfoInterface $payment
-     * @return float|null
-     */
-    public function getSyncedTotal(InfoInterface $payment)
+    public function getSyncedTotal(InfoInterface $payment): ?float
     {
         return $this->getFloat($payment, self::SYNCED_TOTAL);
     }
@@ -181,13 +163,7 @@ class PaymentData
         return false;
     }
 
-    /**
-     * Check if the quote grand total no longer matches the amount last synced to Avarda
-     *
-     * @param CartInterface $quote
-     * @return bool
-     */
-    public function syncedTotalMismatches(CartInterface $quote)
+    public function syncedTotalMismatches(CartInterface $quote): bool
     {
         $payment = $quote->getPayment();
         $syncedTotal = $this->getSyncedTotal($payment);
@@ -201,19 +177,13 @@ class PaymentData
             && $quote->getBaseGrandTotal() >= 0.0001;
     }
 
-    /**
-     * Check if payment is an Avarda Checkout3, simply by searching for the purchase and payment method
-     *
-     * @param InfoInterface|OrderPaymentInterface $payment
-     * @return bool
-     */
-    public function isAvardaPayment(InfoInterface $payment)
+    public function isAvardaPayment(InfoInterface $payment): bool
     {
         $paymentCode = '';
         try {
             $paymentCode = $payment->getMethod();
-        } catch (\Exception $e) {
-            // pass
+        } catch (Exception $e) {
+            // A payment without a usable method is judged by its purchase data alone
         }
 
         $purchaseData = $this->getPurchaseData($payment);
@@ -239,9 +209,8 @@ class PaymentData
      * Generate a GUID v4 transaction ID
      *
      * @see http://php.net/manual/en/function.com-create-guid.php
-     * @return string
      */
-    public function getTransactionId()
+    public function getTransactionId(): string
     {
         return sprintf(
             '%04X%04X-%04X-%04X-%04X-%04X%04X%04X',
@@ -256,7 +225,7 @@ class PaymentData
         );
     }
 
-    protected function getFloat(InfoInterface $payment, string $key): ?float
+    public function getFloat(InfoInterface $payment, string $key): ?float
     {
         $additionalInformation = $payment->getAdditionalInformation();
         if (is_array($additionalInformation) &&

@@ -65,12 +65,6 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
     }
 
     /**
-     * @param $subject
-     * @param $cartId
-     * @param $email
-     * @param PaymentInterface $paymentMethod
-     * @param AddressInterface|null $billingAddress
-     * @return void|array
      * @throws NoSuchEntityException
      * @throws LocalizedException
      */
@@ -79,7 +73,7 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
         $cartId,
         $email,
         PaymentInterface $paymentMethod,
-        ?AddressInterface $billingAddress = null
+        ?AddressInterface $billingAddress = null,
     ) {
         if ($this->isAvardaPlacement($paymentMethod)) {
             $additionalData = json_decode($paymentMethod->getAdditionalData()['avarda'] ?? '', true);
@@ -107,7 +101,6 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
     }
 
     /**
-     * @return int|string
      * @throws LocalizedException
      */
     public function aroundSavePaymentInformationAndPlaceOrder(
@@ -136,9 +129,6 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
     }
 
     /**
-     * @param $subject
-     * @param $orderId
-     * @return mixed
      * @throws AlreadyExistsException
      */
     public function afterSavePaymentInformationAndPlaceOrder($subject, $orderId)
