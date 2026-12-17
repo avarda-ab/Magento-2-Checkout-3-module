@@ -23,6 +23,7 @@ use Magento\Quote\Api\Data\AddressInterface;
 use Magento\Quote\Api\Data\PaymentInterface;
 use Magento\Quote\Model\Quote\AddressFactory;
 use Psr\Log\LoggerInterface;
+use Throwable;
 use Magento\Quote\Model\QuoteIdMaskFactory;
 use Magento\Sales\Api\OrderRepositoryInterface;
 
@@ -126,7 +127,12 @@ class GuestPlaceOrderPlugin extends PlaceOrderPluginAbstract
 
         $quoteIdMask = $this->quoteIdMaskFactory->create()->load($cartId, 'masked_id');
 
-        return $this->placeOrderOnce($this->cartRepository->get($quoteIdMask->getQuoteId()), $place);
+        try {
+            return $this->placeOrderOnce($this->cartRepository->get($quoteIdMask->getQuoteId()), $place);
+        } catch (Throwable $e) {
+            $this->orderPlacementState->stop();
+            throw $e;
+        }
     }
 
     /**

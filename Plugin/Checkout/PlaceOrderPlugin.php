@@ -24,6 +24,7 @@ use Magento\Quote\Api\Data\PaymentInterface;
 use Magento\Quote\Model\Quote\AddressFactory;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 class PlaceOrderPlugin extends PlaceOrderPluginAbstract
 {
@@ -115,7 +116,12 @@ class PlaceOrderPlugin extends PlaceOrderPluginAbstract
             return $place();
         }
 
-        return $this->placeOrderOnce($this->cartRepository->get($cartId), $place);
+        try {
+            return $this->placeOrderOnce($this->cartRepository->get($cartId), $place);
+        } catch (Throwable $e) {
+            $this->orderPlacementState->stop();
+            throw $e;
+        }
     }
 
     /**

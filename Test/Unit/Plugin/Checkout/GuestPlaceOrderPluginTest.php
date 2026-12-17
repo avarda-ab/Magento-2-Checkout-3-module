@@ -280,4 +280,25 @@ class GuestPlaceOrderPluginTest extends TestCase
         );
     }
 
+    public function testPlacementStateIsStoppedWhenPlacingTheOrderThrows(): void
+    {
+        $quote = $this->createQuote(60.00, []);
+        $this->cartRepositoryMock->method('get')->with(11)->willReturn($quote);
+        $this->orderPlacementState->start();
+
+        try {
+            $this->plugin->aroundSavePaymentInformationAndPlaceOrder(
+                $this->createMock(GuestPaymentInformationManagementInterface::class),
+                function (): never {
+                    throw new RuntimeException('Placement failed');
+                },
+                'masked-11',
+                'customer@example.com',
+                $this->createPaymentMethod(ConfigProviderBase::CODE, null)
+            );
+            $this->fail('Placement did not throw');
+        } catch (RuntimeException $e) {
+            $this->assertFalse($this->orderPlacementState->isPlacingOrder());
+        }
+    }
 }
