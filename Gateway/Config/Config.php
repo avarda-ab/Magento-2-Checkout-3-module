@@ -44,7 +44,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     const KEY_ALTERNATIVE_PRODUCT_TYPES = 'payment/avarda_checkout3_checkout/alternative_product_types';
     const KEY_ALTERNATIVE_MINIMUM_TOTAL = 'payment/avarda_checkout3_checkout/alternative_minimum_total';
 
-    const URL_TEST = 'https://stage.checkout-api.avarda.com/';
+    const URL_TEST = 'https://checkout-api.stage.avarda.com/';
     const URL_PRODUCTION = 'https://checkout-api.avarda.com/';
     const TOKEN_PATH = 'api/partner/tokens';
 
