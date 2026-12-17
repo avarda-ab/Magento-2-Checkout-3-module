@@ -169,13 +169,14 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
     }
 
     /**
-     * RESULT_NEWER_PENDING also covers a completed purchase that does not match the order total,
-     * so the order is not cancelled under it.
+     * RESULT_NEWER_PENDING also covers a completed purchase whose total or currency differs from the order, so
+     * the order is not cancelled under it. A failed placement leaves the quote active, so a larger newer
+     * purchase can belong to items added afterwards and must not be attached to the smaller order.
      *
      * @return string One of the RESULT_* constants
      * @throws PurchaseLockedException
      */
-    protected function tryPurchase(OrderInterface $order, PaymentQueueInterface $paymentQueue): string
+    public function tryPurchase(OrderInterface $order, PaymentQueueInterface $paymentQueue): string
     {
         $newPurchaseId = (string)$paymentQueue->getPurchaseId();
         $payment = $order->getPayment();
@@ -301,25 +302,19 @@ class OrphanPurchaseResolver implements OrphanPurchaseResolverInterface
 
     protected function purchaseTotalMatches(OrderInterface $order, InfoInterface $probe, string $purchaseId): bool
     {
-        $total = $probe->getAdditionalInformation(PaymentData::PURCHASE_TOTAL);
-        $currency = $probe->getAdditionalInformation(PaymentData::PURCHASE_CURRENCY);
-        $orderCurrency = $order->getOrderCurrencyCode();
-
-        $matches = $total !== null
-            && $this->paymentDataHelper->isSameAmount((float)$total, (float)$order->getGrandTotal())
-            && $currency && $orderCurrency
-            && strcasecmp((string)$currency, (string)$orderCurrency) === 0;
+        $matches = $this->paymentDataHelper->purchaseTotalMatchesOrder($probe, $order);
 
         if (!$matches) {
+            $total = $probe->getAdditionalInformation(PaymentData::PURCHASE_TOTAL);
             // The purchase is completed, so money was captured for an amount nobody can ship against
             $this->logger->error(sprintf(
                 'Avarda purchase %s total %s %s does not match order %s total %s %s, not rebinding',
                 $purchaseId,
                 $total === null ? 'unknown' : (string)$total,
-                (string)$currency,
+                (string)$probe->getAdditionalInformation(PaymentData::PURCHASE_CURRENCY),
                 $order->getIncrementId(),
                 (string)$order->getGrandTotal(),
-                (string)$orderCurrency
+                (string)$order->getOrderCurrencyCode()
             ));
         }
 

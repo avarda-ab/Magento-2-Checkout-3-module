@@ -7,29 +7,24 @@
 namespace Avarda\Checkout3\Helper;
 
 use Avarda\Checkout3\Api\Data\PaymentDetailsInterface;
+use Avarda\Checkout3\Model\Ui\ConfigProviderBase;
+use Exception;
 use Magento\Payment\Model\InfoInterface;
 use Magento\Payment\Model\Method\Free;
 use Magento\Quote\Api\Data\CartInterface;
 use Magento\Quote\Model\Quote\Address;
-use Magento\Sales\Api\Data\OrderPaymentInterface;
+use Magento\Sales\Api\Data\OrderInterface;
 
 class PaymentData
 {
-    /**
-     * Payment additional information field name for state
-     */
-    const STATE = 'state';
+    public const STATE = 'state';
+    public const SYNCED_TOTAL = 'synced_total';
+    public const PURCHASE_TOTAL = 'purchase_total';
+    public const PURCHASE_CURRENCY = 'purchase_currency';
 
-    /**
-     * Payment additional information field name for the total last synced to Avarda
-     */
-    const SYNCED_TOTAL = 'synced_total';
-
-    /**
-     * Payment additional information field names for the total and currency Avarda reports for the purchase
-     */
-    const PURCHASE_TOTAL = 'purchase_total';
-    const PURCHASE_CURRENCY = 'purchase_currency';
+    // The purchase is built from the unrounded cart total while the order stores four decimals, so the two
+    // can round to neighbouring cents
+    public const PURCHASE_TOTAL_TOLERANCE_CENTS = 1;
 
     /**
      * Get purchase from payment info
@@ -129,6 +124,45 @@ class PaymentData
     }
 
     /**
+     * The purchase total minus the order grand total in cents, from the total and currency the purchase status
+     * command left on the payment. Null when the two cannot be compared.
+     */
+    public function getPurchaseTotalDifference(InfoInterface $payment, OrderInterface $order): ?int
+    {
+        $total = $this->getPurchaseTotal($payment);
+        $currency = (string)$payment->getAdditionalInformation(self::PURCHASE_CURRENCY);
+        if ($total === null
+            || $currency === ''
+            || strcasecmp($currency, (string)$order->getOrderCurrencyCode()) !== 0
+        ) {
+            return null;
+        }
+
+        return (int)round($total * 100) - (int)round((float)$order->getGrandTotal() * 100);
+    }
+
+    public function purchaseTotalCoversOrder(InfoInterface $payment, OrderInterface $order): bool
+    {
+        $difference = $this->getPurchaseTotalDifference($payment, $order);
+
+        return $difference !== null && $difference >= -self::PURCHASE_TOTAL_TOLERANCE_CENTS;
+    }
+
+    public function purchaseTotalMatchesOrder(InfoInterface $payment, OrderInterface $order): bool
+    {
+        $difference = $this->getPurchaseTotalDifference($payment, $order);
+
+        return $difference !== null && abs($difference) <= self::PURCHASE_TOTAL_TOLERANCE_CENTS;
+    }
+
+    public function purchaseTotalExceedsOrder(InfoInterface $payment, OrderInterface $order): bool
+    {
+        $difference = $this->getPurchaseTotalDifference($payment, $order);
+
+        return $difference !== null && $difference > self::PURCHASE_TOTAL_TOLERANCE_CENTS;
+    }
+
+    /**
      * Whether the selected shipping method still has a stored rate; false when no method is selected.
      */
     public function hasStoredRate(Address $address): bool
@@ -190,6 +224,15 @@ class PaymentData
             // free method is automatically set in checkout, but it will be changed to avarda zero_sum on status update
             $paymentCode == Free::PAYMENT_METHOD_FREE_CODE
         );
+    }
+
+    /**
+     * The checkout places its orders with the generic method, which the status update later replaces
+     * with the method the customer paid with.
+     */
+    public function isAvardaMethod(string $methodCode): bool
+    {
+        return $methodCode === ConfigProviderBase::CODE || in_array($methodCode, PaymentMethod::$codes, true);
     }
 
     /**
