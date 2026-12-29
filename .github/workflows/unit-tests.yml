@@ -65,6 +65,8 @@ jobs:
           MAGENTO_VERSION: '2.4.9'
           MODULE_NAME: Avarda_Checkout3
           COMPOSER_NAME: avarda/checkout3
+          # Magento 2.4.9 requires predis/predis ^2.0, which Composer blocks for security advisories
+          COMPOSER_NO_BLOCKING: '1'
 
   unit-php85:
     name: Unit tests (PHP 8.5, Magento 2.4.9)
@@ -76,3 +78,5 @@ jobs:
           MAGENTO_VERSION: '2.4.9'
           MODULE_NAME: Avarda_Checkout3
           COMPOSER_NAME: avarda/checkout3
+          # Magento 2.4.9 requires predis/predis ^2.0, which Composer blocks for security advisories
+          COMPOSER_NO_BLOCKING: '1'
