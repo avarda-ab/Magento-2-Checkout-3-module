@@ -41,6 +41,9 @@ class B2cDataBuilder implements BuilderInterface
     /** phone */
     const PHONE = 'phone';
 
+    /** Avarda masks a recognized customer's details with either character, depending on the response. */
+    const MASK_CHARACTERS = ['*', '•'];
+
     protected Session $customerSession;
     protected ScopeConfigInterface $config;
     protected AddressBuilder $addressBuilder;
@@ -220,10 +223,12 @@ class B2cDataBuilder implements BuilderInterface
     public function checkAddressData(array $addressData): array
     {
         foreach ($addressData as $value) {
-            // Asterisk is not allowed in any address field, so if there is
+            // A mask character is not allowed in any address field, so if there is one
             // then user is recognized and the address filled by avarda, and we should send an empty address
-            if (str_contains($value ?: '', '*')) {
-                return $this->emptyAddress((string)($addressData[self::COUNTRY] ?? ''));
+            foreach (self::MASK_CHARACTERS as $maskCharacter) {
+                if (str_contains($value ?: '', $maskCharacter)) {
+                    return $this->emptyAddress((string)($addressData[self::COUNTRY] ?? ''));
+                }
             }
         }
 
