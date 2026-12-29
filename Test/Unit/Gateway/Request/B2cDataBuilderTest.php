@@ -11,6 +11,7 @@ use Avarda\Checkout3\Gateway\Request\B2cDataBuilder;
 use Avarda\Checkout3\Model\Data\AddressBuilder;
 use Magento\Customer\Model\Session;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class B2cDataBuilderTest extends TestCase
@@ -29,6 +30,7 @@ class B2cDataBuilderTest extends TestCase
     /**
      * @dataProvider maskedValueProvider
      */
+    #[DataProvider('maskedValueProvider')]
     public function testMaskedAddressIsReplacedWithEmptyAddress(string $maskedValue): void
     {
         $result = $this->builder->checkAddressData([
